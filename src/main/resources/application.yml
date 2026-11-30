@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: 6semBackend
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/your_database_name?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        temp:
+          use_jdbc_metadata_defaults: false
+
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${DB_EMAIL}
+    password: ${DB_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+  cache:
+    type: redis
+    cache-names: randomNumber
+
+  jackson:
+    serialization:
+      fail-on-empty-beans: false
