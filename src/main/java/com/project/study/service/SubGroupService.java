@@ -1,6 +1,7 @@
 package com.project.study.service;
 
 import com.project.study.dto.SubGroupDto;
+import com.project.study.dto.StudyGroupOptionDto;
 import com.project.study.model.Post;
 import com.project.study.model.SubGroup;
 import com.project.study.model.User;
@@ -61,7 +62,16 @@ public class SubGroupService {
             subGroupDto.setUsers(subGroup.getUsers());
             subGroupDtos.add(subGroupDto);
         }
+
         return subGroupDtos;
+    }
+
+    @Transactional(readOnly = true)
+    public List<StudyGroupOptionDto> getMyGroups() {
+        return subGroupRepository.findAllByUsers(userService.getCurrentUser())
+                .stream()
+                .map(group -> new StudyGroupOptionDto(group.getSubGroupId(), group.getName()))
+                .toList();
     }
 
     public SubGroupDto subGroupDto(Long id) {

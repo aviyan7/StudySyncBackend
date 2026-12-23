@@ -1,10 +1,8 @@
 package com.project.study.controller;
 
-import com.project.study.dto.PostRequest;
 import com.project.study.dto.SubGroupDto;
+import com.project.study.dto.StudyGroupOptionDto;
 import com.project.study.service.SubGroupService;
-import com.project.study.service.UserService;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -28,6 +26,11 @@ public class SubGroupController {
     public ResponseEntity<List<SubGroupDto>> getAllSubGroups(){
         return ResponseEntity.status(HttpStatus.OK).body(subGroupService.getAll());
 //        return ResponseEntity.status(HttpStatus.OK).body(subGroupService.getAllSubGroupWithoutUser());
+    }
+
+    @GetMapping("/mine")
+    public ResponseEntity<List<StudyGroupOptionDto>> getMyGroups() {
+        return ResponseEntity.ok(subGroupService.getMyGroups());
     }
 
     @GetMapping("/{id}")
