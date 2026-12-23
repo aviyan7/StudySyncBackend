@@ -16,8 +16,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 
@@ -99,74 +102,15 @@ public class PostService {
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getAllPosts(int page, int size) throws Exception {
-        Pageable pageable = PageRequest.of(page, size);
-        List<SubGroup> subGroups = subGroupRepository.findAllByUsers(userService.getCurrentUser());
-        List<PostResponse> postResponses = new ArrayList<>();
-        for (SubGroup subGroup : subGroups) {
-            Page<Post> postsPage = postRepository.findAllBySubGroup(subGroup, pageable);
-           List<Post> posts = postsPage.getContent();
-           for(Post post : posts){
-               PostResponse postResponse = new PostResponse();
-               postResponse.setId(post.getPostId());
-            postResponse.setPostName(post.getPostName());
-            postResponse.setDescription(post.getDescription());
-            postResponse.setUserName(post.getUser().getFirstname());
-            postResponse.setCreatedDate(post.getCreatedDate());
-            postResponse.setSubGroupName(post.getSubGroup());
-            postResponse.setImages(post.getImageName());
-            postResponse.setPageSize(size);
-            postResponse.setPageNumber(page);
-            List<Comment> commentList = commentRepository.findAllByPost_PostId(post.getPostId());
-            List<CommentsDto> commentsDtos = new ArrayList<>(commentList.size());
-            for(Comment comment : commentList){
-                CommentsDto commentsDto = new CommentsDto();
-                commentsDto.setId(comment.getCommentId());
-                commentsDto.setText(comment.getText());
-                commentsDto.setCreatedDate(comment.getCreatedDate());
-                commentsDto.setUserName(comment.getUser().getUsername());
-                commentsDtos.add(commentsDto);
-            }
-            postResponse.setComment(commentsDtos);
-               postResponses.add(postResponse);
-           }
-        }
-        return new PageImpl<>(postResponses, pageable, postResponses.size());
+        Pageable pageable = createPageable(page, size);
+        Page<Post> posts = postRepository.findDistinctBySubGroup_UsersContaining(userService.getCurrentUser(), pageable);
+        return posts.map(this::toPostResponse);
     }
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getTotalPosts(int page, int size) throws Exception {
-        Pageable pageable = PageRequest.of(page, size);
-        List<SubGroup> subGroups = subGroupRepository.findAll();
-        List<PostResponse> postResponses = new ArrayList<>();
-        for (SubGroup subGroup : subGroups) {
-            Page<Post> postsPage = postRepository.findAllBySubGroup(subGroup, pageable);
-            List<Post> posts = postsPage.getContent();
-            for(Post post : posts){
-                PostResponse postResponse = new PostResponse();
-                postResponse.setId(post.getPostId());
-                postResponse.setPostName(post.getPostName());
-                postResponse.setDescription(post.getDescription());
-                postResponse.setUserName(post.getUser().getFirstname());
-                postResponse.setCreatedDate(post.getCreatedDate());
-                postResponse.setSubGroupName(post.getSubGroup());
-                postResponse.setImages(post.getImageName());
-                postResponse.setPageSize(size);
-                postResponse.setPageNumber(page);
-                List<Comment> commentList = commentRepository.findAllByPost_PostId(post.getPostId());
-                List<CommentsDto> commentsDtos = new ArrayList<>(commentList.size());
-                for(Comment comment : commentList){
-                    CommentsDto commentsDto = new CommentsDto();
-                    commentsDto.setId(comment.getCommentId());
-                    commentsDto.setText(comment.getText());
-                    commentsDto.setCreatedDate(comment.getCreatedDate());
-                    commentsDto.setUserName(comment.getUser().getUsername());
-                    commentsDtos.add(commentsDto);
-                }
-                postResponse.setComment(commentsDtos);
-                postResponses.add(postResponse);
-            }
-        }
-        return new PageImpl<>(postResponses, pageable, postResponses.size());
+        Pageable pageable = createPageable(page, size);
+        return postRepository.findAll(pageable).map(this::toPostResponse);
     }
 
 //    @Transactional(readOnly = true)
@@ -202,34 +146,40 @@ public class PostService {
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getAllUserPosts(int page, int size) throws Exception {
-        Pageable pageable = PageRequest.of(page, size);
-        User user = userService.getCurrentUser();
-        List<Post> posts = postRepository.findAllByUser(user, pageable);
-        List<PostResponse> postResponses = new ArrayList<>(posts.size());
-        for (Post post : posts) {
-            PostResponse postResponse = new PostResponse();
-            postResponse.setId(post.getPostId());
-            postResponse.setPostName(post.getPostName());
-            postResponse.setDescription(post.getDescription());
-            postResponse.setUserName(post.getUser().getFirstname());
-            postResponse.setCreatedDate(post.getCreatedDate());
-            postResponse.setSubGroupName(post.getSubGroup());
-//            Optional<SubGroup> subGroup = subGroupRepository.findById(post.getSubGroup().getSubGroupId());
-            postResponse.setImages(post.getImageName());
-            List<Comment> commentList = commentRepository.findAllByPost_PostId(post.getPostId());
-            List<CommentsDto> commentsDtos = new ArrayList<>(commentList.size());
-            for(Comment comment : commentList){
-                CommentsDto commentsDto = new CommentsDto();
-                commentsDto.setId(comment.getCommentId());
-                commentsDto.setText(comment.getText());
-                commentsDto.setCreatedDate(comment.getCreatedDate());
-                commentsDto.setUserName(comment.getUser().getUsername());
-                commentsDtos.add(commentsDto);
-            }
-            postResponse.setComment(commentsDtos);
-            postResponses.add(postResponse);
+        Pageable pageable = createPageable(page, size);
+        return postRepository.findAllByUser(userService.getCurrentUser(), pageable).map(this::toPostResponse);
+    }
+
+    private Pageable createPageable(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be non-negative and size must be between 1 and 100.");
         }
-        return new PageImpl<>(postResponses, pageable, postResponses.size());
+        return PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdDate"));
+    }
+
+    private PostResponse toPostResponse(Post post) {
+        PostResponse response = new PostResponse();
+        response.setId(post.getPostId());
+        response.setPostName(post.getPostName());
+        response.setDescription(post.getDescription());
+        response.setUserName(post.getUser().getFirstname());
+        response.setCreatedDate(post.getCreatedDate());
+        response.setSubGroupName(post.getSubGroup());
+        response.setImages(post.getImageName());
+
+        List<Comment> comments = commentRepository.findAllByPost_PostId(post.getPostId());
+        List<CommentsDto> commentDtos = new ArrayList<>(comments.size());
+        for (Comment comment : comments) {
+            CommentsDto commentDto = new CommentsDto();
+            commentDto.setId(comment.getCommentId());
+            commentDto.setText(comment.getText());
+            commentDto.setCreatedDate(comment.getCreatedDate());
+            commentDto.setUserName(comment.getUser().getUsername());
+            commentDtos.add(commentDto);
+        }
+        response.setComment(commentDtos);
+        response.setCommentCount(commentDtos.size());
+        return response;
     }
 
     private static Map<String, Map<Long, Double>> calculateTFIDF(List<Post> posts) {
@@ -364,26 +314,18 @@ public class PostService {
 
     public PostResponse getPostById(Long id) {
         Post post = postRepository.findById(id).orElseThrow();
-            PostResponse postResponse = new PostResponse();
-            postResponse.setId(post.getPostId());
-            postResponse.setPostName(post.getPostName());
-            postResponse.setDescription(post.getDescription());
-            postResponse.setUserName(post.getUser().getFirstname());
-            postResponse.setCreatedDate(post.getCreatedDate());
-            postResponse.setSubGroupName(post.getSubGroup());
-            postResponse.setImages(post.getImageName());
+        return toPostResponse(post);
+    }
 
-        List<Comment> commentList = commentRepository.findAllByPost_PostId(post.getPostId());
-        List<CommentsDto> commentsDtos = new ArrayList<>(commentList.size());
-        for(Comment comment : commentList){
-            CommentsDto commentsDto = new CommentsDto();
-            commentsDto.setId(comment.getCommentId());
-            commentsDto.setText(comment.getText());
-            commentsDto.setCreatedDate(comment.getCreatedDate());
-            commentsDto.setUserName(comment.getUser().getUsername());
-            commentsDtos.add(commentsDto);
-        }
-        postResponse.setComment(commentsDtos);
-        return postResponse;
+    @Transactional(readOnly = true)
+    public List<PostResponse> getSimilarPosts(Long id) {
+        Post targetPost = postRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found."));
+        List<Long> similarPostIds = findSimilarPosts(postRepository.findAll(), targetPost);
+        return similarPostIds.stream()
+                .map(postRepository::findById)
+                .flatMap(Optional::stream)
+                .map(this::toPostResponse)
+                .toList();
     }
 }

@@ -1,47 +1,66 @@
 package com.project.study.service;
 
 import com.project.study.dto.VoteDto;
+import com.project.study.dto.VoteSummaryDto;
 import com.project.study.model.Post;
 import com.project.study.model.Vote;
+import com.project.study.model.VoteType;
 import com.project.study.repository.PostRepository;
 import com.project.study.repository.VoteRepository;
 import lombok.AllArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Optional;
-
-import static com.project.study.model.VoteType.UPVOTE;
 
 @Service
 @AllArgsConstructor
 public class VoteService {
-    @Autowired
-    VoteRepository voteRepository;
+    private final VoteRepository voteRepository;
+    private final PostRepository postRepository;
+    private final UserService userService;
 
-    @Autowired
-    PostRepository postRepository;
-
-    @Autowired
-    UserService userService;
     @Transactional
-    public void vote(VoteDto voteDto) throws Exception{
-        Post post = postRepository.findById(voteDto.getPostId()).orElseThrow(Exception::new);
-        Optional<Vote> voteByPostAndUser = voteRepository.findTopByPostAndUserOrderByVoteIdDesc(post, userService.getCurrentUser());
-        System.out.println("hawa"+voteByPostAndUser);
-//        if (voteByPostAndUser.isPresent() &&
-//                voteByPostAndUser.get().getVoteType()
-//                        .equals(voteDto.getVoteType())) {
-//            throw new SpringRedditException("You have already "
-//                    + voteDto.getVoteType() + "'d for this post");
-//        }
-//        if (UPVOTE.equals(voteDto.getVoteType())) {
-//            post.setVoteCount(post.getVoteCount() + 1);
-//        } else {
-//            post.setVoteCount(post.getVoteCount() - 1);
-//        }
-//        voteRepository.save(mapToVote(voteDto, post));
-//        postRepository.save(post);
+    public void vote(VoteDto voteDto) {
+        if (voteDto.getPostId() == null || voteDto.getVoteType() == null) {
+            throw new IllegalArgumentException("A post and vote type are required.");
+        }
+
+        Post post = postRepository.findById(voteDto.getPostId())
+                .orElseThrow(() -> new IllegalArgumentException("Post not found."));
+        var user = userService.getCurrentUser();
+        var existingVote = voteRepository.findTopByPostAndUserOrderByVoteIdDesc(post, user);
+
+        if (existingVote.isPresent()) {
+            Vote vote = existingVote.get();
+            if (vote.getVoteType() == voteDto.getVoteType()) {
+                voteRepository.delete(vote);
+            } else {
+                vote.setVoteType(voteDto.getVoteType());
+                voteRepository.save(vote);
+            }
+            return;
+        }
+
+        Vote vote = Vote.builder()
+                .post(post)
+                .user(user)
+                .voteType(voteDto.getVoteType())
+                .build();
+        voteRepository.save(vote);
+    }
+
+    @Transactional(readOnly = true)
+    public VoteSummaryDto getSummary(Long postId) {
+        Post post = postRepository.findById(postId)
+                .orElseThrow(() -> new IllegalArgumentException("Post not found."));
+        var currentUserVote = voteRepository
+                .findTopByPostAndUserOrderByVoteIdDesc(post, userService.getCurrentUser())
+                .map(Vote::getVoteType)
+                .orElse(null);
+
+        return new VoteSummaryDto(
+                voteRepository.countByPostAndVoteType(post, VoteType.UPVOTE),
+                voteRepository.countByPostAndVoteType(post, VoteType.DOWNVOTE),
+                currentUserVote
+        );
     }
 }

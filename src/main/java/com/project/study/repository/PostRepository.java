@@ -15,12 +15,13 @@ import java.util.List;
 public interface PostRepository extends JpaRepository<Post, Long> {
 
     Page<Post> findAllBySubGroup(SubGroup subgroup, Pageable pageable);
+    Page<Post> findDistinctBySubGroup_UsersContaining(User user, Pageable pageable);
 //    List<Post> findAllBySubGroup(SubGroup subgroup);
 //   Page<Post> findAllBySubGroupAndPage(SubGroup subgroup, Pageable pageable);
 
 
 
-    List<Post> findAllByUser(User user, Pageable pageable);
+    Page<Post> findAllByUser(User user, Pageable pageable);
 
     List<Post> findAllByUser_Id(Integer userId);
 
